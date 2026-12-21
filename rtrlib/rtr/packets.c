@@ -597,6 +597,13 @@ static int rtr_handle_error_pdu(struct rtr_socket *rtr_socket, const void *buf)
 	switch (pdu->error_code) {
 	case CORRUPT_DATA:
 		RTR_DBG1("Corrupt data received");
+		/*
+		 * The cache found our session invalid (e.g. it restarted with a new
+		 * Session ID, RFC 8210 5.1): a Serial Query on the old session would
+		 * get the same answer again. Start over with a Reset Query.
+		 */
+		rtr_socket->request_session_id = true;
+		rtr_socket->serial_number = 0;
 		rtr_change_socket_state(rtr_socket, RTR_ERROR_FATAL);
 		break;
 	case INTERNAL_ERROR:
@@ -668,6 +675,9 @@ static int rtr_handle_cache_response_pdu(struct rtr_socket *rtr_socket, char *pd
 			const char txt[] =
 				"Wrong session_id in Cache Response PDU"; //TODO: Appendrtr_socket->session_id to string
 			rtr_send_error_pdu_from_host(rtr_socket, NULL, 0, CORRUPT_DATA, txt, sizeof(txt));
+			/* the same as for a received Corrupt Data: the next connection sends a Reset Query */
+			rtr_socket->request_session_id = true;
+			rtr_socket->serial_number = 0;
 			rtr_change_socket_state(rtr_socket, RTR_ERROR_FATAL);
 			return RTR_ERROR;
 		}
